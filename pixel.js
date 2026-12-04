@@ -43,8 +43,8 @@ if(legacy&&!localStorage.getItem(migrationKey)){
 }
 function save() {
   if(!activeSlot||scene==="menu")return;
-  state.saved = Date.now();
-  state.lastPlayed=state.saved;
+  state.lastPlayed = Date.now();
+  state.saved = Math.max(state.saved, clock, state.lastPlayed);
   try{localStorage.setItem(slotKey(activeSlot),JSON.stringify(state));}catch{}
 }
 const orders = [
@@ -117,7 +117,16 @@ function openSlot(id){
   activeSlot=id;localStorage.setItem(activeKey,String(id));
   if(raw){try{applySave(JSON.parse(raw));}catch{applySave(null);}}
   else applySave(null);
-  scene="shop";advance(false);save();tell(raw?"Welcome back":"A new story begins");
+  scene="shop";
+  const goldBefore = state.gold;
+  const seconds = advance(false);
+  save();
+  if (raw && seconds > 0) {
+    const gold = state.gold - goldBefore;
+    tell("While you were away · " + seconds + "s simulated" + (gold ? " · +" + gold + " coins" : ""));
+  } else {
+    tell(raw ? "Welcome back" : "A new story begins");
+  }
 }
 function slotData(id){
   try{return JSON.parse(localStorage.getItem(slotKey(id)));}catch{return null;}
@@ -215,18 +224,16 @@ function tick(immediate=false,trackPlay=true) {
   b.hp -= routes[b.route][2] + (b.route === 1 && b.round % 2 === 0 ? 2 : 0);
   if (b.hp <= 0) { state.battle = null; tell("Familiar retreated"); }
 }
-const before = state.gold;
 let clock = state.saved;
 function advance(trackPlay=!document.hidden) {
-  if(scene==="menu")return;
+  if(scene==="menu")return 0;
   const seconds = Math.floor((Date.now() - clock) / 1000);
-  if (seconds <= 0) return;
+  if (seconds <= 0) return 0;
   clock += seconds * 1000;
-  for(let i=0;i<Math.min(seconds,28800);i++)tick(seconds>1||document.hidden,trackPlay&&!document.hidden);
+  const simulated = Math.min(seconds, 28800);
+  for(let i=0;i<simulated;i++)tick(seconds>1||document.hidden,trackPlay&&!document.hidden);
+  return simulated;
 }
-advance();
-if (state.gold > before) tell("While you were away · +" + (state.gold - before) + " coins");
-save();
 setInterval(() => { if(scene!=="menu"){advance();save();} }, 5000);
 addEventListener("pagehide", () => { if(scene!=="menu"){advance();save();} });
 addEventListener("visibilitychange",()=>{
